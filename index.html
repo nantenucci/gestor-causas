@@ -197,6 +197,12 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .vin-nom { font-weight: 600; }
 .vin-sub { font-size: 11px; color: var(--gris3); margin-top: 1px; }
 .vin-acc { display: flex; gap: 6px; align-items: center; }
+.def-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; font-size: 11px; }
+.def-chips:empty { display: none; }
+.def-chips .def-tit { width: 100%; color: var(--gris3); }
+.def-chip { border: 1px solid var(--borde); background: #fff; border-radius: 12px; padding: 3px 9px; cursor: pointer; font-size: 11px; color: var(--negro); }
+.def-chip.on { background: var(--azul-l); border-color: var(--azul); font-weight: 600; }
+.def-multi div + div { margin-top: 2px; }
 .vin-sug { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 10px; border-radius: 5px; background: var(--azul-l); font-size: 12px; }
 .vin-form { border: 1px solid var(--azul2); border-radius: 5px; padding: 10px 12px; margin-top: 8px; display: none; }
 .vin-form.open { display: block; }
@@ -597,8 +603,9 @@ tbody tr:hover .nota-btn { opacity: 1; }
             </div>
             <div class="cuij-dup" id="cuij-dup" style="display:none"></div>
           </div>
-          <div class="pf full"><label>Carátula</label><input id="f-caratula" placeholder="Ej: Riquelme y otros s/ Homicidio"></div>
-          <div class="pf full"><label id="lbl-imputado">Imputado/s</label><input id="f-imputado" placeholder="Apellido, Nombre"></div>
+          <div class="pf full"><label>Carátula</label><input id="f-caratula" placeholder="Ej: Riquelme y otros s/ Homicidio" oninput="defChips()"></div>
+          <div class="pf full"><label id="lbl-imputado">Mis defendidos</label><input id="f-imputado" placeholder="Apellido, Nombre — si son varios, separalos con ;" oninput="defChips()">
+            <div class="def-chips" id="def-chips"></div></div>
           <div class="pf">
             <label>Delito</label>
             <div class="delito-wrap">
@@ -1128,7 +1135,45 @@ function setRolFicha(rol) {
   document.querySelectorAll('[data-rolficha]').forEach(b => b.classList.toggle('active', b.dataset.rolficha === rol));
   const q = rol === 'Querella';
   document.querySelectorAll('.solo-querella').forEach(el => el.style.display = q ? '' : 'none');
-  document.getElementById('lbl-imputado').textContent = q ? 'Imputado/s (contraparte)' : 'Imputado/s';
+  document.getElementById('lbl-imputado').textContent = q ? 'Imputado/s (contraparte)' : 'Mis defendidos';
+  defChips();
+}
+
+// ── Varios defendidos en una misma causa ──
+// El campo "Mis defendidos" (columna imputado) admite varios nombres separados con ";".
+// Debajo se muestran como botones los nombres de la carátula: un toque suma o saca a ese imputado.
+const defNorm = s => norm(String(s || '')).replace(/[^a-z0-9, ]/g, ' ').replace(/\s+/g, ' ').trim();
+function defLista(txt) { return String(txt || '').split(';').map(s => s.trim()).filter(Boolean); }
+function defNombresCaratula(car) {
+  const sinDelito = String(car || '').replace(/\s+s\s*\/.*$/i, '');
+  const ps = sinDelito.split(';').map(s => s.trim()).filter(s => s.includes(','));
+  return ps.length >= 2 ? ps : [];
+}
+function defFormato(n) {   // "CASAFUS, JONATAN NAHUEL" → "CASAFUS, Jonatan Nahuel"
+  const [ap, ...resto] = n.split(',');
+  const nom = resto.join(',').trim().toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
+  return ap.trim().toUpperCase() + (nom ? ', ' + nom : '');
+}
+function defChips() {
+  const box = document.getElementById('def-chips');
+  if (!box) return;
+  if (document.getElementById('f-rol').value === 'Querella') { box.innerHTML = ''; return; }
+  const nombres = defNombresCaratula(document.getElementById('f-caratula').value);
+  if (!nombres.length) { box.innerHTML = ''; return; }
+  const mios = defLista(document.getElementById('f-imputado').value).map(defNorm);
+  box.innerHTML = '<span class="def-tit">Imputados de la carátula (tocá para marcar a los tuyos):</span>' +
+    nombres.map((n, i) => `<button type="button" class="def-chip${mios.includes(defNorm(n)) ? ' on' : ''}" onclick="defToggle(${i})">${mios.includes(defNorm(n)) ? '✓ ' : ''}${escH(defFormato(n))}</button>`).join('');
+}
+function defToggle(i) {
+  const n = defNombresCaratula(document.getElementById('f-caratula').value)[i];
+  if (!n) return;
+  const inp = document.getElementById('f-imputado');
+  let lista = defLista(inp.value);
+  const k = defNorm(n);
+  if (lista.some(x => defNorm(x) === k)) lista = lista.filter(x => defNorm(x) !== k);
+  else lista.push(defFormato(n));
+  inp.value = lista.join('; ');
+  defChips();
 }
 
 // módulo y pabellón solo tienen sentido si está detenido
@@ -1379,7 +1424,9 @@ function renderTabla() {
       <td title="${escH(c.caratula)}">${vinCuenta(c.id) ? `<span class="vin-cnt" title="Causas vinculadas e incidentes">🔗${vinCuenta(c.id)}</span>` : ''}${escH(c.caratula) || '—'}</td>
       <td title="${escH(c.clienteVis)}">${c.rol === 'Querella'
         ? `${escH(c.clienteVis) || '—'} <span class="rol-badge">Querella</span><div class="aloj-sub">c/ ${escH(c.imputado) || '—'}</div>`
-        : escH(c.clienteVis) || '—'}</td>
+        : defLista(c.clienteVis).length > 1
+          ? `<div class="def-multi">${defLista(c.clienteVis).map(n => `<div>${escH(n)}</div>`).join('')}</div>`
+          : escH(c.clienteVis) || '—'}</td>
       <td title="${escH(c.delito)}">${escH(c.delito) || '—'}</td>
       <td><span class="estado-badge ${estCls}">${escH(c.estado) || '—'}</span></td>
       <td>${privBadge}</td>
@@ -1911,7 +1958,7 @@ function nuevaCausaDesdeDatos(data, nombreArchivo) {
     document.getElementById('f-cuij-num').value   = data.numero || '';
     cuijDupRender();
     document.getElementById('f-caratula').value   = data.caratula || '';
-    document.getElementById('f-imputado').value   = data.imputado || '';
+    document.getElementById('f-imputado').value   = data.imputado || ''; defChips();
     document.getElementById('f-delito').value     = data.delito || '';
     document.getElementById('f-tribunal').value   = [data.fiscal, data.juez].filter(Boolean).join(' / ');
     document.getElementById('f-notas').value      = data.notas || '';
