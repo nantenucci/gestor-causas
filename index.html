@@ -338,6 +338,12 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .aud-auto { font-size: 10px; color: var(--gris3); margin-left: 4px; }
 /* Renglones que anotó Claude (auto = 'claude'): borde y fondo violeta + etiqueta */
 .aud-item.aud-claude { border-left: 3px solid #7B5EA7; background: #F7F3FC; }
+.def-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px; font-size: 11px; color: var(--gris3); }
+.def-filtro:empty { display: none; }
+.def-filtro .def-chip { font-size: 11px; }
+.aud-para { flex-shrink: 0; border: 1px dashed var(--borde); background: transparent; color: var(--gris3); border-radius: 10px; padding: 1px 7px; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.aud-para.on { border: 1px solid var(--azul2); background: var(--azul-l); color: var(--azul); font-weight: 700; }
+.aud-item:not(:hover) .aud-para:not(.on) { opacity: 0; }
 .aud-claude-tag { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #7B5EA7; border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 1px; }
 /* Aviso de CUIJ repetido */
 .cuij-dup { margin-top: 6px; padding: 7px 10px; border-radius: 5px; background: var(--amar-l); color: var(--negro); font-size: 12px; line-height: 1.5; }
@@ -792,6 +798,7 @@ tbody tr:hover .nota-btn { opacity: 1; }
         <div class="ps-title">Agenda <button class="bit-btn" onclick="document.getElementById('doc-bitacora').click()" title="Subí un escrito, acta o resolución de esta causa y se arman los renglones de la bitácora">&#x1F4C4; Cargar desde documento</button></div>
         <input type="file" id="doc-bitacora" accept=".pdf,.docx,.txt" style="display:none" onchange="bitacoraDesdeDocumento(event)">
         <div class="bit-prop" id="bit-prop"></div>
+        <div class="def-filtro" id="def-filtro"></div>
         <div class="aud-list" id="aud-list"><div style="font-size:11px;color:var(--gris3)">Sin eventos cargados.</div></div>
         <div class="aud-nueva">
           <input type="date" id="aud-nueva-fecha" placeholder="Fecha">
@@ -2887,8 +2894,8 @@ async function cargarAgendaGral() {
   const hoy = agHoyISO();
   const hace30 = new Date(); hace30.setDate(hace30.getDate() - 30);
   const [enRango, atr] = await Promise.all([
-    db.from('audiencias').select('id,causa_id,fecha,tipo,hecho,notas,clase,auto').gte('fecha', agISO(r.ini)).lte('fecha', agISO(r.fin)).order('fecha'),
-    db.from('audiencias').select('id,causa_id,fecha,tipo,hecho,notas,clase,auto').eq('hecho', false).gte('fecha', agISO(hace30)).lt('fecha', hoy).order('fecha'),
+    db.from('audiencias').select('id,causa_id,fecha,tipo,hecho,notas,clase,auto,para').gte('fecha', agISO(r.ini)).lte('fecha', agISO(r.fin)).order('fecha'),
+    db.from('audiencias').select('id,causa_id,fecha,tipo,hecho,notas,clase,auto,para').eq('hecho', false).gte('fecha', agISO(hace30)).lt('fecha', hoy).order('fecha'),
   ]);
   if (enRango.error || atr.error) {
     document.getElementById('ag-body').innerHTML = `<div class="ag-vacio">No se pudo cargar la agenda: ${escH((enRango.error || atr.error).message)}</div>`;
@@ -2903,7 +2910,7 @@ function agEsVence(a) { return /^VENCE:\s*/.test(a.tipo || ''); }
 
 function agFilaHTML(a, conFecha) {
   const c = causas.find(x => x.id === a.causa_id);
-  const nombre = c ? (c.imputado || c.caratula || c.cuij || 'Causa') : 'Causa borrada';
+  const nombre = c ? (a.para || c.imputado || c.caratula || c.cuij || 'Causa') : 'Causa borrada';
   const niv = nivelFecha(a.fecha);
   const cls = a.hecho ? '' : niv.nivel === 0 ? 'urg' : niv.nivel === 1 ? 'prox' : 'ok';
   const vence = agEsVence(a);
@@ -3128,6 +3135,7 @@ async function fetchAudiencias(id) {
 }
 
 async function cargarAudiencias(id) {
+  defFiltro = '';
   audiencias = await fetchAudiencias(id);
   renderAudiencias();
 }
@@ -3161,9 +3169,38 @@ async function pjnTacharMails(pjn) {
   renderAudiencias();
 }
 
+// ── Agenda por defendido ──
+// Si la causa tiene 2 o más defendidos, cada renglón puede llevar el apellido de uno (columna "para").
+// Sin apellido = es de toda la causa. Arriba de la agenda, un filtro para ver lo de uno solo.
+let defFiltro = '';
+function defApellidos(c) {
+  if (!c || c.rol === 'Querella') return [];
+  return [...new Set(defLista(c.imputado).map(n => defNorm(n.split(',')[0]).toUpperCase()).filter(Boolean))];
+}
+function defParaNuevo() {
+  return defApellidos(causas.find(c => c.id === causaId)).includes(defFiltro) ? defFiltro : null;
+}
+function defFiltrar(ap) { defFiltro = ap; renderAudiencias(); }
+async function audCiclarPara(id) {
+  const a = audiencias.find(x => x.id === id);
+  const aps = defApellidos(causas.find(c => c.id === causaId));
+  if (!a || aps.length < 2) return;
+  const ciclo = [null, ...aps];
+  const para = ciclo[(ciclo.indexOf(aps.includes(a.para) ? a.para : null) + 1) % ciclo.length];
+  const { error } = await db.from('audiencias').update({ para }).eq('id', id);
+  if (error) { toast('Error: ' + error.message, 'err'); return; }
+  a.para = para;
+  renderAudiencias();
+}
+
 function renderAudiencias() {
   const lista = document.getElementById('aud-list');
   const causa = causas.find(c => c.id === causaId);
+  const aps = defApellidos(causa);
+  if (!aps.includes(defFiltro)) defFiltro = '';
+  document.getElementById('def-filtro').innerHTML = aps.length < 2 ? '' :
+    'Ver:' + ['', ...aps].map(ap => `<button type="button" class="def-chip${defFiltro === ap ? ' on' : ''}" onclick="defFiltrar('${ap}')">${ap || 'Todo'}</button>`).join('') +
+    (defFiltro ? ` <span>· lo común de la causa también se muestra; lo que agregues queda para ${escH(defFiltro)}</span>` : '');
   const pjn = eventosPjnDeCausa(causa)
     .map(ev => ({
       id: 'pjn-' + ev.id, pjn: true, hecho: false,
@@ -3175,7 +3212,7 @@ function renderAudiencias() {
     .map(a => ({ ...a, tipo: a.detalle || `${a.tipoEv} (PJN)` }))
     .filter(a => a.fecha);
   pjnTacharMails(pjn);
-  const todas = [...audiencias, ...pjn];
+  const todas = [...audiencias, ...pjn].filter(a => !defFiltro || !a.para || a.para === defFiltro);
   renderEscritos();
   if (!todas.length) {
     lista.innerHTML = '<div style="font-size:11px;color:var(--gris3);padding:8px 10px">Sin eventos cargados.</div>';
@@ -3200,6 +3237,8 @@ function renderAudiencias() {
     const tipoAttrs = a.pjn
       ? (a.link ? `class="aud-tipo link" onclick="window.open('${escH(a.link)}','_blank')" title="Abrir en el Portal PJN"` : `class="aud-tipo"`)
       : (a.hecho ? `class="aud-tipo" onclick="editarResultado('${a.id}')" style="cursor:pointer" title="Click para editar el resultado"` : `class="aud-tipo"`);
+    const paraBtn = a.pjn || aps.length < 2 ? ''
+      : `<button type="button" class="aud-para${aps.includes(a.para) ? ' on' : ''}" onclick="audCiclarPara('${a.id}')" title="¿De qué defendido es este renglón? Click para cambiar (vacío = de toda la causa)">${aps.includes(a.para) ? escH(a.para) : '+ cliente'}</button>`;
     const del = a.pjn ? '' : `<button class="aud-del" onclick="eliminarAudiencia('${a.id}')" title="Eliminar">✕</button>`;
     const pjnVenc = a.pjn && niv.vencida;
     return `<div class="aud-item ${a.hecho ? 'hecho' : ''} ${a.pjn ? 'aud-pjn' : ''} ${pjnVenc ? 'pjn-venc' : ''} ${a.auto === 'claude' ? 'aud-claude' : ''}">
@@ -3207,6 +3246,7 @@ function renderAudiencias() {
       <span class="aud-dot ${cls}"></span>
       <span class="aud-fecha ${cls}">${fmtFecha(a.fecha)}</span>
       <span ${tipoAttrs}>${contenido}</span>
+      ${paraBtn}
       ${del}
     </div>`;
   }).join('');
@@ -3294,10 +3334,10 @@ async function bitAgregar() {
   if (!bitProp || !causaId) return;
   const v = id => document.getElementById(id).value.trim();
   if (!v('bit-h-fecha') || !v('bit-h-tipo')) { toast('Falta la fecha o el texto de lo que pasó.', 'err'); return; }
-  const filas = [{ id: 'doc-' + uid(), causa_id: causaId, fecha: v('bit-h-fecha'), tipo: v('bit-h-tipo'), hecho: true, clase: bitProp.hecho.clase, auto: 'documento' }];
+  const filas = [{ id: 'doc-' + uid(), causa_id: causaId, fecha: v('bit-h-fecha'), tipo: v('bit-h-tipo'), hecho: true, clase: bitProp.hecho.clase, auto: 'documento', para: defParaNuevo() }];
   if (v('bit-p-tipo')) {
     if (!v('bit-p-fecha')) { toast('Poné la fecha del próximo paso (o borrá el texto).', 'err'); return; }
-    filas.push({ id: 'doc-' + uid(), causa_id: causaId, fecha: v('bit-p-fecha'), tipo: v('bit-p-tipo'), hecho: false, clase: bitProp.prox.clase, auto: 'documento' });
+    filas.push({ id: 'doc-' + uid(), causa_id: causaId, fecha: v('bit-p-fecha'), tipo: v('bit-p-tipo'), hecho: false, clase: bitProp.prox.clase, auto: 'documento', para: defParaNuevo() });
   }
   const { error } = await db.from('audiencias').insert(filas);
   if (error) { toast('Error: ' + error.message, 'err'); return; }
@@ -3315,7 +3355,7 @@ async function agregarAudiencia() {
   if (!fecha) { toast('Seleccioná una fecha.', 'err'); return; }
   if (!causaId) { toast('Guardá la causa primero.', 'err'); return; }
   const clase = document.getElementById('aud-nueva-clase').value;
-  const nueva = { id: uid(), causa_id: causaId, fecha, tipo, hecho: false, clase };
+  const nueva = { id: uid(), causa_id: causaId, fecha, tipo, hecho: false, clase, para: defParaNuevo() };
   const { error } = await db.from('audiencias').insert(nueva);
   if (error) { toast('Error: ' + error.message, 'err'); return; }
   audiencias.push(nueva);
