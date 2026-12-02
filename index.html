@@ -346,6 +346,18 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .aud-item:not(:hover) .aud-para:not(.on) { opacity: 0; }
 .aud-claude-tag { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #7B5EA7; border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 1px; }
 /* Aviso de CUIJ repetido */
+tr.cli-grupo { background: #EEF2F8; }
+tr.cli-grupo td { padding-top: 7px; padding-bottom: 7px; font-size: 12px; white-space: normal; }
+tr.cli-grupo .cli-flecha { display: inline-block; width: 12px; color: var(--gris3); }
+tr.cli-grupo .cli-cnt { font-size: 10px; color: #fff; background: #4A6A99; border-radius: 9px; padding: 1px 7px; margin: 0 6px; }
+tr.cli-grupo .cli-prox { font-size: 11px; color: var(--gris3); margin-left: 6px; }
+tr.cli-hija td:first-child { border-left: 3px solid #4A6A99; padding-left: 14px; }
+tr.cli-hija { background: #FAFBFD; }
+.cli-switch { font-size: 12px; color: var(--gris3); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; margin-left: auto; }
+.cuij-ok { font-size: 11px; color: var(--gris3); margin-top: 4px; }
+.aud-mail-tag { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #2F6F9F; border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 1px; }
+.aud-item.aud-mail { border-left: 3px solid #2F6F9F; }
+.aud-mano-tag { font-size: 10px; color: var(--gris3); margin-left: 4px; }
 .cuij-dup { margin-top: 6px; padding: 7px 10px; border-radius: 5px; background: var(--amar-l); color: var(--negro); font-size: 12px; line-height: 1.5; }
 .cuij-dup b { font-weight: 600; }
 .cuij-dup .cd-acc { display: inline-flex; gap: 6px; margin-left: 6px; }
@@ -549,6 +561,7 @@ tbody tr:hover .nota-btn { opacity: 1; }
     </div>
     <div class="main-header">
       <div class="main-title" id="main-title">Todas las causas</div>
+      <label class="cli-switch" title="Junta en un grupo las causas de un mismo cliente (no las unifica)"><input type="checkbox" id="agrupar-cli" checked onchange="agruparCli = this.checked; localStorage.setItem('agruparCli', this.checked ? '1' : '0'); renderTabla()"> Agrupar por cliente</label>
     </div>
     <div class="table-wrap">
       <table>
@@ -656,6 +669,7 @@ tbody tr:hover .nota-btn { opacity: 1; }
                 <option>IPP — Investigación Penal Preparatoria</option>
                 <option>Etapa Intermedia (SF)</option>
                 <option>Juicio Oral (SF)</option>
+                <option>Apelación de Sentencia (SF)</option>
                 <option>Ejecución Penal (SF)</option>
               </optgroup>
               <optgroup label="── Federal (CPPF) ──">
@@ -1119,6 +1133,9 @@ let filtroUrgencia = 'todos';
 let filtroEstado   = '';
 let filtroPrivado  = '';
 let filtroRol      = '';     // '' | 'Defensa' | 'Querella'
+let agruparCli = localStorage.getItem('agruparCli') !== '0';   // vista agrupada por cliente
+const cliCerrados = new Set();                                  // grupos plegados en esta sesión
+function cliToggle(k) { cliCerrados.has(k) ? cliCerrados.delete(k) : cliCerrados.add(k); renderTabla(); }
 let sortCol = 'urgNivel';
 let sortAsc = true;
 let causaId = null;         // id de la causa abierta (null = nueva)
@@ -1130,6 +1147,20 @@ const CAMPOS_PANEL = [
   'f-drive','f-notas','f-prefijo','f-codigo','f-estado','f-privado','f-unidad',
   'f-modulo','f-pabellon','f-rol','f-cliente',
 ];
+
+// Si la ficha tiene un estado que no está en el selector (valores viejos: "Juicio Oral", "Instrucción"...),
+// se agrega como opción provisoria para que al guardar NO se borre. No normaliza nada.
+function estadoFijar(val) {
+  const sel = document.getElementById('f-estado');
+  sel.querySelectorAll('option[data-fuera]').forEach(o => o.remove());
+  if (val && ![...sel.options].some(o => o.value === val)) {
+    const o = document.createElement('option');
+    o.value = o.textContent = val; o.dataset.fuera = '1';
+    o.title = 'Valor fuera del catálogo actual: se conserva tal cual';
+    sel.options[0].after(o);
+  }
+  sel.value = val;
+}
 
 // en defensa el cliente es el imputado; en querella, la víctima que patrocinamos
 function clienteDe(c) {
@@ -1416,7 +1447,36 @@ function renderTabla() {
     return;
   }
 
-  tbody.innerHTML = vis.map(c => {
+  const chkCli = document.getElementById('agrupar-cli');
+  if (chkCli) chkCli.checked = agruparCli;
+  // Agrupar por cliente: solo en la vista. Cada causa sigue siendo su propia ficha.
+  // El grupo aparece donde caería su primera causa según el orden elegido.
+  const gKey = c => defNorm(c.clienteVis);
+  const gCnt = {};
+  vis.forEach(c => { const k = gKey(c); if (k) gCnt[k] = (gCnt[k] || 0) + 1; });
+  const filas = [], gHecho = new Set();
+  for (const c of vis) {
+    const k = gKey(c);
+    if (!agruparCli || !k || gCnt[k] < 2) { filas.push({ c }); continue; }
+    if (gHecho.has(k)) continue;
+    gHecho.add(k);
+    const hijas = vis.filter(x => gKey(x) === k);
+    filas.push({ grupo: k, nombre: c.clienteVis, hijas });
+    if (!cliCerrados.has(k)) hijas.forEach(h => filas.push({ c: h, hija: k }));
+  }
+
+  tbody.innerHTML = filas.map(f => {
+    if (f.grupo) {
+      const cerrado = cliCerrados.has(f.grupo);
+      const urg = Math.min(...f.hijas.map(h => h.urgNivel ?? 99));
+      const prox = f.hijas.map(h => h.prox_audiencia).filter(Boolean).sort()[0];
+      return `<tr class="cli-grupo" onclick="cliToggle('${f.grupo}')" title="${cerrado ? 'Mostrar' : 'Ocultar'} las causas de este cliente">
+        <td colspan="10"><span class="cli-flecha">${cerrado ? '▸' : '▾'}</span> <b>${escH(f.nombre)}</b>
+          <span class="cli-cnt">${f.hijas.length} causas</span>
+          ${urg === 0 ? '<span class="badge urg">URGENTE</span>' : ''}
+          ${prox ? `<span class="cli-prox">próx. ${fmtFecha(prox)}</span>` : ''}</td></tr>`;
+    }
+    const c = f.c;
     const urgB = c._urg.cls ? `<span class="badge ${c._urg.cls}">${c._urg.label}</span>` : '<span style="color:var(--gris3)">—</span>';
     const dias = c._urg.dias !== undefined ? `${c._urg.dias}d` : '—';
     const estCls = c.estado?.includes('Juicio Oral') ? 'juicio' : c.estado?.includes('Ejecución Penal') ? 'ejecucion' : '';
@@ -1425,7 +1485,7 @@ function renderTabla() {
                     : c.privado === 'Domiciliario' ? `<span class="priv-badge domicilio">&#x1F3E0; Dom.</span>`
                     : c.privado === 'NO'           ? `<span class="priv-badge libre">&#x2713; Libre</span>`
                     : `<span style="color:var(--gris3)">—</span>`;
-    return `<tr onclick="abrirCausa('${c.id}')">
+    return `<tr onclick="abrirCausa('${c.id}')"${f.hija ? ' class="cli-hija"' : ''}>
       <td>${urgB}</td>
       <td class="cuij-mono">${escH(c.cuij) || '—'}</td>
       <td title="${escH(c.caratula)}">${vinCuenta(c.id) ? `<span class="vin-cnt" title="Causas vinculadas e incidentes">🔗${vinCuenta(c.id)}</span>` : ''}${escH(c.caratula) || '—'}</td>
@@ -1495,7 +1555,7 @@ function abrirCausa(id) {
   document.getElementById('f-delito').value      = c.delito || '';
   document.getElementById('f-codigo').value      = c.codigo || '';
   document.getElementById('f-tribunal').value    = c.tribunal || '';
-  document.getElementById('f-estado').value      = c.estado || '';
+  estadoFijar(c.estado || '');
   document.getElementById('f-privado').value     = c.privado || '';
   document.getElementById('f-unidad').value      = c.unidad || '';
   document.getElementById('f-modulo').value      = c.modulo || '';
@@ -1556,7 +1616,7 @@ async function guardarCausa() {
   const car  = document.getElementById('f-caratula').value.trim();
   if (!cuij.replace('CUIJ','').trim() && !car) { toast('Ingresá al menos el N° de causa o la carátula.', 'err'); return; }
   const dups = cuijDuplicados(cuij, causaId);
-  if (dups.length) {
+  if (dups.length && !cuijEsOk(cuij)) {
     const lista = dups.map(o => '• ' + (o.imputado || '—') + ' — ' + (o.caratula || 'sin carátula')).join('\n');
     if (!confirm('Este N° de causa ya está cargado en otra ficha:\n\n' + lista +
       '\n\nSi es otro cliente de la misma causa, está bien. Si es la misma causa cargada dos veces, cancelá y usá "Unificar".\n\n¿Guardar igual?')) return;
@@ -1636,16 +1696,42 @@ function cuijDuplicados(cuij, exceptoId) {
   if (d.length < 6) return [];
   return causas.filter(o => o.id !== exceptoId && vinCuijDig(o.cuij) === d);
 }
+// Avisos descartados: N° de causa que de verdad comparten varios clientes (no son duplicados).
+// Los primeros vienen confirmados por el Dr. Antenucci (02/12/2026); el resto, del botón "Es correcto".
+const CUIJ_OK_BASE = ['21097167475', '21091900251', '207812023'];   // Palacios, Aquino, Luna/Tripi
+function cuijOkLista() { try { return JSON.parse(localStorage.getItem('cuijOk') || '[]'); } catch (e) { return []; } }
+function cuijEsOk(cuij) { const d = vinCuijDig(cuij); return CUIJ_OK_BASE.includes(d) || cuijOkLista().includes(d); }
+function cuijMarcarOk() {
+  const d = vinCuijDig(document.getElementById('f-prefijo').value + ' ' + document.getElementById('f-cuij-num').value);
+  const l = cuijOkLista(); if (!l.includes(d)) l.push(d);
+  localStorage.setItem('cuijOk', JSON.stringify(l));
+  cuijDupRender();
+}
+function cuijDesmarcarOk() {
+  const d = vinCuijDig(document.getElementById('f-prefijo').value + ' ' + document.getElementById('f-cuij-num').value);
+  localStorage.setItem('cuijOk', JSON.stringify(cuijOkLista().filter(x => x !== d)));
+  cuijDupRender();
+}
 function cuijDupRender() {
   const el = document.getElementById('cuij-dup');
   if (!el) return;
   const cuij = document.getElementById('f-prefijo').value + ' ' + document.getElementById('f-cuij-num').value;
   const dups = cuijDuplicados(cuij, causaId);
-  if (!dups.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  if (!dups.length) { el.style.display = 'none'; el.innerHTML = ''; el.className = 'cuij-dup'; return; }
+  if (cuijEsOk(cuij)) {
+    const base = CUIJ_OK_BASE.includes(vinCuijDig(cuij));
+    el.className = 'cuij-ok';
+    el.innerHTML = `✓ N° compartido con ${dups.map(o => escH(o.imputado || '—')).join(', ')} (otro cliente de la misma causa)` +
+      (base ? '' : ` · <a href="#" onclick="event.preventDefault();cuijDesmarcarOk()">volver a avisar</a>`);
+    el.style.display = 'block';
+    return;
+  }
+  el.className = 'cuij-dup';
   el.innerHTML = '⚠️ Este N° de causa ya está en ' + (dups.length === 1 ? 'otra ficha' : dups.length + ' fichas') + ':<br>' +
     dups.map(o => `<b>${escH(o.imputado || '—')}</b> — ${escH(o.caratula || 'sin carátula')}
       <span class="cd-acc"><button type="button" class="btn-sec" onclick="abrirCausa('${o.id}')">Ver</button>${causaId ? `<button type="button" class="btn-sec" onclick="abrirUnificar('${o.id}')">Unificar…</button>` : ''}</span>`).join('<br>') +
-    '<br><small style="color:var(--gris3)">Si es otro cliente de la misma causa, está bien así. Si es la misma causa cargada dos veces, unificalas.</small>';
+    '<br><small style="color:var(--gris3)">Si es otro cliente de la misma causa, está bien así. Si es la misma causa cargada dos veces, unificalas.</small>' +
+    ' <button type="button" class="btn-sec" onclick="cuijMarcarOk()" title="No volver a avisar por este N° de causa">Es correcto, no avisar más</button>';
   el.style.display = 'block';
 }
 
@@ -3227,7 +3313,9 @@ function renderAudiencias() {
     const tipoTxt = esVence ? a.tipo.replace(/^VENCE:\s*/, '') : (a.tipo || 'Sin descripción');
     const texto = a.pjn ? escH(tipoTxt) : audClaseTag(a) + (esVence ? '<span class="aud-vence">VENCE</span>' : '') + linkificar(escH(tipoTxt)) + (a.auto === 'sae' ? `<span class="aud-auto">· llegó solo del casillero</span> <a href="#" class="aud-link" onclick="event.preventDefault();event.stopPropagation();plzDesdeNotif('${a.fecha}')" title="Abrir la calculadora con esta fecha de notificación">⏱ calcular plazo</a>`
        : a.auto === 'claude' ? '<span class="aud-claude-tag" title="Lo anotó el bot al hacer la tarea">🤖 Bot</span>'
-       : a.auto === 'enviado' ? '<span class="aud-auto" title="Salió de un mail que mandaste desde weblegal">· mail enviado</span>'
+       : a.auto === 'mail' ? '<span class="aud-mail-tag" title="Lo cargó el bot de correo a partir de un mail judicial recibido">📬 Mail</span>'
+       : a.auto === 'enviado' ? '<span class="aud-mail-tag" title="Lo cargó el bot de correo a partir de un mail que mandaste desde weblegal">📤 Mail enviado</span>'
+       : !a.auto ? '<span class="aud-mano-tag" title="Cargado a mano en el Gestor">✍️</span>'
        : a.auto === 'documento' ? '<span class="aud-auto" title="Lo armó el Gestor leyendo un documento">· desde documento</span>'
        : a.auto ? '<span class="aud-auto" title="Lo agenda solo el Control del detenido">· automático</span>' : '');
     const contenido = a.hecho && a.notas ? `${texto} — <span class="aud-res">${escH(a.notas)}</span>` : texto;
@@ -3241,7 +3329,7 @@ function renderAudiencias() {
       : `<button type="button" class="aud-para${aps.includes(a.para) ? ' on' : ''}" onclick="audCiclarPara('${a.id}')" title="¿De qué defendido es este renglón? Click para cambiar (vacío = de toda la causa)">${aps.includes(a.para) ? escH(a.para) : '+ cliente'}</button>`;
     const del = a.pjn ? '' : `<button class="aud-del" onclick="eliminarAudiencia('${a.id}')" title="Eliminar">✕</button>`;
     const pjnVenc = a.pjn && niv.vencida;
-    return `<div class="aud-item ${a.hecho ? 'hecho' : ''} ${a.pjn ? 'aud-pjn' : ''} ${pjnVenc ? 'pjn-venc' : ''} ${a.auto === 'claude' ? 'aud-claude' : ''}">
+    return `<div class="aud-item ${a.hecho ? 'hecho' : ''} ${a.pjn ? 'aud-pjn' : ''} ${pjnVenc ? 'pjn-venc' : ''} ${a.auto === 'claude' ? 'aud-claude' : (a.auto === 'mail' || a.auto === 'enviado') ? 'aud-mail' : ''}">
       ${marca}
       <span class="aud-dot ${cls}"></span>
       <span class="aud-fecha ${cls}">${fmtFecha(a.fecha)}</span>
