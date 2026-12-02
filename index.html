@@ -527,14 +527,19 @@ tbody tr:hover .nota-btn { opacity: 1; }
       <div class="sb-label">Estado procesal</div>
       <div class="filter-group">
         <button class="filter-btn active" data-estado="" onclick="setEstado(this)">Todos</button>
-        <button class="filter-btn" data-estado="IPP — Investigación Penal Preparatoria" onclick="setEstado(this)">IPP (SF)</button>
+        <button class="filter-btn" data-estado="IPP (SF)" onclick="setEstado(this)">IPP (SF)</button>
         <button class="filter-btn" data-estado="Etapa Intermedia (SF)" onclick="setEstado(this)">Etapa Intermedia (SF)</button>
         <button class="filter-btn" data-estado="Juicio Oral (SF)" onclick="setEstado(this)">Juicio Oral (SF)</button>
-        <button class="filter-btn" data-estado="Formalización de la Investigación" onclick="setEstado(this)">Formalización (Fed)</button>
-        <button class="filter-btn" data-estado="Etapa Intermedia — Control de Acusación" onclick="setEstado(this)">Control Acusación (Fed)</button>
-        <button class="filter-btn" data-estado="Juicio Oral Federal" onclick="setEstado(this)">Juicio Oral (Fed)</button>
+        <button class="filter-btn" data-estado="Impugnación (SF)" onclick="setEstado(this)">Impugnación (SF)</button>
         <button class="filter-btn" data-estado="Ejecución Penal (SF)" onclick="setEstado(this)">Ejecución Penal (SF)</button>
-        <button class="filter-btn" data-estado="Ejecución Penal Federal" onclick="setEstado(this)">Ejecución Penal (Fed)</button>
+        <button class="filter-btn" data-estado="Investigación Preparatoria (Fed)" onclick="setEstado(this)">Investigación Prep. (Fed)</button>
+        <button class="filter-btn" data-estado="Control de Acusación (Fed)" onclick="setEstado(this)">Control Acusación (Fed)</button>
+        <button class="filter-btn" data-estado="Juicio (Fed)" onclick="setEstado(this)">Juicio (Fed)</button>
+        <button class="filter-btn" data-estado="Impugnación (Fed)" onclick="setEstado(this)">Impugnación (Fed)</button>
+        <button class="filter-btn" data-estado="Ejecución Penal (Fed)" onclick="setEstado(this)">Ejecución Penal (Fed)</button>
+        <button class="filter-btn" data-estado="Instrucción (CPPN)" onclick="setEstado(this)">Instrucción (CPPN)</button>
+        <button class="filter-btn" data-estado="Juicio Oral (CPPN)" onclick="setEstado(this)">Juicio Oral (CPPN)</button>
+        <button class="filter-btn" data-estado="Juicio Abreviado" onclick="setEstado(this)">Juicio Abreviado</button>
         <button class="filter-btn" data-estado="Suspensión del Proceso a Prueba" onclick="setEstado(this)">Probation</button>
         <button class="filter-btn" data-estado="Sobreseído" onclick="setEstado(this)">Sobreseído</button>
         <button class="filter-btn" data-estado="Archivado" onclick="setEstado(this)">Archivado</button>
@@ -666,27 +671,29 @@ tbody tr:hover .nota-btn { opacity: 1; }
             <select id="f-estado" onchange="if (typeof detPreview === 'function') detPreview()">
               <option value="">—</option>
               <optgroup label="── Santa Fe (CPPSF) ──">
-                <option>IPP — Investigación Penal Preparatoria</option>
-                <option>Etapa Intermedia (SF)</option>
-                <option>Juicio Oral (SF)</option>
-                <option>Apelación de Sentencia (SF)</option>
-                <option>Ejecución Penal (SF)</option>
+                <option title="Investigación Penal Preparatoria">IPP (SF)</option>
+                <option title="Procedimiento intermedio">Etapa Intermedia (SF)</option>
+                <option title="Juicio oral y público">Juicio Oral (SF)</option>
+                <option title="Etapa recursiva, ante instancias superiores">Impugnación (SF)</option>
+                <option title="Cumplimiento de la sentencia">Ejecución Penal (SF)</option>
               </optgroup>
               <optgroup label="── Federal (CPPF) ──">
-                <option>Investigación Preliminar</option>
-                <option>Formalización de la Investigación</option>
-                <option>Etapa Intermedia — Control de Acusación</option>
-                <option>Juicio Oral Federal</option>
-                <option>Determinación de Pena</option>
-                <option>Ejecución Penal Federal</option>
+                <option title="Valoración inicial, investigación previa a la formalización e investigación formalizada">Investigación Preparatoria (Fed)</option>
+                <option title="Etapa intermedia">Control de Acusación (Fed)</option>
+                <option title="Con cesura: responsabilidad penal y determinación de la pena">Juicio (Fed)</option>
+                <option title="Control de las decisiones judiciales">Impugnación (Fed)</option>
+                <option>Ejecución Penal (Fed)</option>
               </optgroup>
-              <optgroup label="── Salidas alternativas ──">
+              <optgroup label="── Federal sistema anterior (CPPN) ──">
+                <option>Instrucción (CPPN)</option>
+                <option>Juicio Oral (CPPN)</option>
+                <option>Ejecución Penal (CPPN)</option>
+              </optgroup>
+              <optgroup label="── Salidas y cierre ──">
                 <option>Suspensión del Proceso a Prueba</option>
                 <option>Conciliación / Reparación Integral</option>
                 <option>Acuerdo Pleno</option>
                 <option>Juicio Abreviado</option>
-              </optgroup>
-              <optgroup label="── Resolución ──">
                 <option>Sobreseído</option>
                 <option>Archivado</option>
                 <option>Suspendido</option>
@@ -1479,7 +1486,7 @@ function renderTabla() {
     const c = f.c;
     const urgB = c._urg.cls ? `<span class="badge ${c._urg.cls}">${c._urg.label}</span>` : '<span style="color:var(--gris3)">—</span>';
     const dias = c._urg.dias !== undefined ? `${c._urg.dias}d` : '—';
-    const estCls = c.estado?.includes('Juicio Oral') ? 'juicio' : c.estado?.includes('Ejecución Penal') ? 'ejecucion' : '';
+    const estCls = (c.estado || '').startsWith('Juicio') && c.estado !== 'Juicio Abreviado' ? 'juicio' : c.estado?.includes('Ejecución Penal') ? 'ejecucion' : '';
     const aloj = c.privado === 'SÍ' ? alojamientoCorto(c) : '';
     const privBadge = c.privado === 'SÍ'          ? `<span class="priv-badge detenido">&#x1F512; Det.</span>${aloj ? `<div class="aloj-sub" title="${escH(alojamientoLargo(c.unidad, c.modulo, c.pabellon))}">${escH(aloj)}</div>` : ''}`
                     : c.privado === 'Domiciliario' ? `<span class="priv-badge domicilio">&#x1F3E0; Dom.</span>`
