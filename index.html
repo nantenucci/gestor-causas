@@ -344,6 +344,10 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .ia-pie textarea { flex: 1; resize: none; min-height: 40px; max-height: 160px; font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }
 .ia-pie button { background: var(--azul); color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
 .ia-pie button:disabled { opacity: .5; cursor: default; }
+.ia-botones { display: flex; flex-direction: column; gap: 4px; }
+.ia-pie button.ia-fondo { background: #fff; color: var(--azul); border: 1px solid var(--borde); padding: 4px 8px; font-size: 11px; font-weight: 500; }
+.ia-pie button.ia-fondo.on { background: #6B3FA0; color: #fff; border-color: #6B3FA0; }
+.ia-m .ia-tag { display: inline-block; font-size: 10px; font-weight: 600; color: #6B3FA0; background: #F1EAFA; border-radius: 8px; padding: 1px 7px; margin-bottom: 4px; }
 .bit-prop { border: 1px solid var(--azul2); background: var(--azul-l); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; display: none; }
 .bit-prop.open { display: block; }
 .bit-prop .bit-fila { display: grid; grid-template-columns: 18px 130px 1fr; gap: 6px; align-items: center; margin-top: 6px; }
@@ -1090,7 +1094,10 @@ tbody tr:hover .nota-btn { opacity: 1; }
   <div class="ia-msgs" id="ia-msgs"></div>
   <div class="ia-pie">
     <textarea id="ia-txt" rows="2" placeholder="Escribí tu consulta… (Enter envía, Shift+Enter nueva línea)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();iaEnviar();}"></textarea>
-    <button id="ia-btn" onclick="iaEnviar()">Enviar</button>
+    <div class="ia-botones">
+      <button id="ia-fondo" class="ia-fondo" onclick="iaToggleFondo()" title="Para lo importante (estrategia, teoría del caso, escritos): usa el modelo más potente en la próxima pregunta. Cuesta unas 3 veces más.">🧠 A fondo</button>
+      <button id="ia-btn" onclick="iaEnviar()">Enviar</button>
+    </div>
   </div>
 </div>
 
@@ -1760,7 +1767,7 @@ function iaBurbuja(m) {
   const div = document.createElement('div');
   div.className = 'ia-m ' + m.rol;
   if (m.rol === 'assistant') {
-    div.innerHTML = iaMd(m.texto) + `<div class="ia-acc"><button title="Copiar la respuesta">📋 Copiar</button></div>`;
+    div.innerHTML = (/opus/.test(m.modelo || '') ? '<div class="ia-tag">🧠 Pensado a fondo</div>' : '') + iaMd(m.texto) + `<div class="ia-acc"><button title="Copiar la respuesta">📋 Copiar</button></div>`;
     div.querySelector('button').onclick = () => { navigator.clipboard.writeText(m.texto); toast('Copiado ✓', 'ok'); };
   } else {
     div.textContent = m.texto;
@@ -1782,7 +1789,7 @@ async function iaAbrir() {
   document.getElementById('ia').classList.add('open');
   const cont = document.getElementById('ia-msgs');
   cont.innerHTML = '<div class="ia-pensando">Cargando la conversación…</div>';
-  const { data, error } = await db.from('causa_chat').select('rol,texto,creado').eq('causa_id', c.id).order('id');
+  const { data, error } = await db.from('causa_chat').select('rol,texto,creado,modelo').eq('causa_id', c.id).order('id');
   if (iaCausa !== c.id) return;
   if (error) { cont.innerHTML = `<div class="ia-vacio">No se pudo cargar la conversación: ${escH(error.message)}</div>`; return; }
   if (!data.length) iaVacio();
@@ -1790,27 +1797,34 @@ async function iaAbrir() {
   cont.scrollTop = cont.scrollHeight;
   document.getElementById('ia-txt').focus();
 }
-function iaCerrar() { document.getElementById('ia').classList.remove('open'); iaCausa = null; }
+function iaCerrar() { document.getElementById('ia').classList.remove('open'); iaCausa = null; iaToggleFondo(false); }
+// "A fondo" vale solo para la próxima pregunta: después vuelve al modelo normal (Sonnet)
+function iaToggleFondo(forzar) {
+  const b = document.getElementById('ia-fondo');
+  b.classList.toggle('on', forzar === undefined ? !b.classList.contains('on') : !!forzar);
+}
 async function iaEnviar() {
   const txt = document.getElementById('ia-txt');
   const msg = txt.value.trim();
   if (!msg || iaEnviando || !iaCausa) return;
   const causa = iaCausa, cont = document.getElementById('ia-msgs');
+  const aFondo = document.getElementById('ia-fondo').classList.contains('on');
   if (cont.querySelector('.ia-vacio')) cont.innerHTML = '';
   cont.appendChild(iaBurbuja({ rol: 'user', texto: msg, creado: new Date().toISOString() }));
   txt.value = '';
   const pens = document.createElement('div');
-  pens.className = 'ia-pensando'; pens.textContent = 'Claude está pensando… (puede tardar hasta un minuto)';
+  pens.className = 'ia-pensando'; pens.textContent = aFondo ? '🧠 Claude está pensando a fondo… (puede tardar hasta un minuto)' : 'Claude está pensando…';
   cont.appendChild(pens); cont.scrollTop = cont.scrollHeight;
   iaEnviando = true; document.getElementById('ia-btn').disabled = true;
   try {
-    const { data, error } = await db.functions.invoke('chat-causa', { body: { causa_id: causa, mensaje: msg } });
+    const { data, error } = await db.functions.invoke('chat-causa', { body: { causa_id: causa, mensaje: msg, a_fondo: aFondo } });
     let err = data?.error;
     if (error) { try { err = (await error.context.json()).error; } catch (_) { err = err || error.message; } }
     if (iaCausa !== causa) return;
     pens.remove();
     if (err) { toast(err, 'err'); txt.value = msg; cont.lastChild?.remove(); return; }
-    cont.appendChild(iaBurbuja({ rol: 'assistant', texto: data.respuesta + (data.cortada ? '\n\n(La respuesta quedó cortada: pedile que siga.)' : ''), creado: new Date().toISOString() }));
+    iaToggleFondo(false);
+    cont.appendChild(iaBurbuja({ rol: 'assistant', texto: data.respuesta + (data.cortada ? '\n\n(La respuesta quedó cortada: pedile que siga.)' : ''), modelo: data.modelo, creado: new Date().toISOString() }));
     cont.scrollTop = cont.scrollHeight;
   } finally {
     pens.remove();
