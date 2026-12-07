@@ -319,6 +319,10 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .herr .herr-ia { font-size: 11px; font-weight: 600; color: #fff; background: var(--azul); border: 1px solid var(--azul); border-radius: 14px; padding: 3px 12px; cursor: pointer; white-space: nowrap; font-family: inherit; }
 .herr .herr-ia:hover { background: var(--azul2); }
 /* Chat con Claude (panel a la derecha de la ficha) */
+/* Ventanas que se pueden mover arrastrando el encabezado (doble clic: vuelve a su lugar) */
+.panel-header, .al-header, .nota-modal-header, .ia-head { cursor: move; user-select: none; }
+.panel-header button, .al-header button, .nota-modal-header button, .ia-head button { cursor: pointer; }
+body.arrastrando, body.arrastrando * { cursor: move !important; user-select: none !important; }
 .ia { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 150; background: #fff; box-shadow: -8px 0 30px rgba(0,0,0,.25); flex-direction: column; }
 .ia.open { display: flex; }
 .ia-head { background: var(--azul); color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
@@ -1669,6 +1673,56 @@ function nuevaCausa() {
 }
 
 function cerrarPanel(e) { if (cerrarModal('overlay', e)) iaCerrar(); }
+
+// ── Mover ventanas ──
+// Se arrastran desde el encabezado; quedan donde las dejaste hasta recargar. Doble clic en el encabezado: vuelven al centro.
+(function () {
+  const CABEZAS = '.panel-header, .al-header, .nota-modal-header, .ia-head';
+  const CAJAS = '.panel, .al-modal, .nota-modal, .ia';
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const cab = e.target.closest(CABEZAS);
+    if (!cab || e.target.closest('button, a, input, select, textarea, label')) return;
+    const caja = cab.closest(CAJAS);
+    if (!caja) return;
+    const [dx, dy] = (caja.style.translate || '0px 0px').split(' ').map(v => parseFloat(v) || 0);
+    drag = { caja, x0: e.clientX, y0: e.clientY, dx, dy, movio: false };
+  });
+  function mover(e) {
+    const mx = e.clientX - drag.x0, my = e.clientY - drag.y0;
+    if (!drag.movio && Math.abs(mx) + Math.abs(my) < 4) return;
+    if (!drag.movio) { drag.movio = true; document.body.classList.add('arrastrando'); }
+    let nx = drag.dx + mx, ny = drag.dy + my;
+    // Que el encabezado nunca quede fuera de la pantalla
+    drag.caja.style.translate = `${nx}px ${ny}px`;
+    const r = drag.caja.getBoundingClientRect();
+    if (r.top < 0) ny -= r.top;
+    if (r.top > innerHeight - 40) ny -= r.top - (innerHeight - 40);
+    if (r.right < 80) nx += 80 - r.right;
+    if (r.left > innerWidth - 80) nx -= r.left - (innerWidth - 80);
+    drag.caja.style.translate = `${nx}px ${ny}px`;
+  }
+  document.addEventListener('pointermove', e => { if (drag) { mover(e); if (drag.movio) e.preventDefault(); } });
+  document.addEventListener('pointerup', e => {
+    if (!drag) return;
+    mover(e);   // la posición final es donde se soltó el mouse
+    if (drag.movio) {
+      document.body.classList.remove('arrastrando');
+      // Si se suelta sobre el fondo oscuro, que ese clic no cierre la ventana
+      const tragar = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      document.addEventListener('click', tragar, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', tragar, { capture: true }), 0);
+    }
+    drag = null;
+  });
+  document.addEventListener('dblclick', e => {
+    const cab = e.target.closest(CABEZAS);
+    if (!cab || e.target.closest('button, a, input, select, textarea')) return;
+    const caja = cab.closest(CAJAS);
+    if (caja) caja.style.translate = '';
+  });
+})();
 
 // ── Herramientas de la causa (arriba de la agenda) ──
 // Botones a las apps del estudio según la causa: provincial (CUIJ / CPPSF) o federal (FRO, CFP… / CPPF / CPPN).
