@@ -1088,7 +1088,7 @@ tbody tr:hover .nota-btn { opacity: 1; }
 <div class="toast" id="toast"></div>
 <div class="ia" id="ia">
   <div class="ia-head">
-    <div class="ia-tit"><b>💬 Claude · esta causa</b><span id="ia-sub"></span></div>
+    <div class="ia-tit"><b>👔 El Jefe · esta causa</b><span id="ia-sub"></span></div>
     <button onclick="iaCerrar()" title="Cerrar el chat (la conversación queda guardada)">×</button>
   </div>
   <div class="ia-msgs" id="ia-msgs"></div>
@@ -1723,7 +1723,7 @@ function herrRender(c) {
   b.push([HERR_URL.juris, '🔎 Jurisprudencia', 'Buscador de jurisprudencia penal']);
   if (federal) b.push([HERR_URL.pjn, '🌐 Portal PJN', 'Portal del Poder Judicial de la Nación']);
   if (provincial) b.push([HERR_URL.sae, '🌐 Portal SAE', 'Casillero penal del Portal SAE']);
-  el.innerHTML = '<button class="herr-ia" onclick="iaAbrir()" title="Conversá con Claude sobre esta causa: ya conoce la ficha y la bitácora">💬 Hablar con Claude</button>'
+  el.innerHTML = '<button class="herr-ia" onclick="iaAbrir()" title="Consultale al Jefe sobre esta causa: ya conoce la ficha y la bitácora">👔 Consultar al Jefe</button>'
     + b.map(([u, t, tit]) => `<a href="${escH(u)}" target="_blank" rel="noopener" title="${escH(tit)}">${escH(t)}</a>`).join('');
 }
 
@@ -1777,7 +1777,7 @@ function iaBurbuja(m) {
 }
 function iaVacio() {
   const cont = document.getElementById('ia-msgs');
-  cont.innerHTML = '<div class="ia-vacio">Claude ya leyó la ficha y la bitácora de esta causa.<br>Preguntale lo que necesites, por ejemplo:'
+  cont.innerHTML = '<div class="ia-vacio">El Jefe ya leyó la ficha y la bitácora de esta causa.<br>Preguntale lo que necesites, por ejemplo:'
     + IA_SUGERENCIAS.map(s => `<button>${escH(s)}</button>`).join('') + '</div>';
   cont.querySelectorAll('.ia-vacio button').forEach((b, i) => b.onclick = () => { document.getElementById('ia-txt').value = IA_SUGERENCIAS[i]; iaEnviar(); });
 }
@@ -1813,7 +1813,7 @@ async function iaEnviar() {
   cont.appendChild(iaBurbuja({ rol: 'user', texto: msg, creado: new Date().toISOString() }));
   txt.value = '';
   const pens = document.createElement('div');
-  pens.className = 'ia-pensando'; pens.textContent = aFondo ? '🧠 Claude está pensando a fondo… (puede tardar hasta un minuto)' : 'Claude está pensando…';
+  pens.className = 'ia-pensando'; pens.textContent = aFondo ? '🧠 El Jefe está pensando a fondo… (puede tardar hasta un minuto)' : 'El Jefe está pensando…';
   cont.appendChild(pens); cont.scrollTop = cont.scrollHeight;
   iaEnviando = true; document.getElementById('ia-btn').disabled = true;
   try {
