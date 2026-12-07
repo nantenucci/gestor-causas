@@ -316,6 +316,34 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .herr:empty { display: none; }
 .herr a { font-size: 11px; font-weight: 500; color: var(--azul2); background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 3px 10px; text-decoration: none; white-space: nowrap; }
 .herr a:hover { border-color: var(--azul2); background: var(--azul-l); }
+.herr .herr-ia { font-size: 11px; font-weight: 600; color: #fff; background: var(--azul); border: 1px solid var(--azul); border-radius: 14px; padding: 3px 12px; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.herr .herr-ia:hover { background: var(--azul2); }
+/* Chat con Claude (panel a la derecha de la ficha) */
+.ia { display: none; position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 150; background: #fff; box-shadow: -8px 0 30px rgba(0,0,0,.25); flex-direction: column; }
+.ia.open { display: flex; }
+.ia-head { background: var(--azul); color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+.ia-head .ia-tit { flex: 1; min-width: 0; }
+.ia-head .ia-tit b { display: block; font-size: 13px; }
+.ia-head .ia-tit span { display: block; font-size: 11px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ia-head button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+.ia-msgs { flex: 1; overflow-y: auto; padding: 14px; background: #F6F7F9; display: flex; flex-direction: column; gap: 10px; }
+.ia-m { max-width: 92%; padding: 9px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; word-wrap: break-word; }
+.ia-m.user { align-self: flex-end; background: var(--azul); color: #fff; border-bottom-right-radius: 3px; white-space: pre-wrap; }
+.ia-m.assistant { align-self: flex-start; background: #fff; border: 1px solid var(--borde); border-bottom-left-radius: 3px; }
+.ia-m.assistant ul { margin: 4px 0; padding-left: 18px; }
+.ia-m.assistant p { margin: 0 0 6px; }
+.ia-m.assistant p:last-child { margin-bottom: 0; }
+.ia-m .ia-acc { margin-top: 6px; display: flex; gap: 6px; }
+.ia-m .ia-acc button { font-size: 10px; color: var(--azul2); background: none; border: 1px solid var(--borde); border-radius: 10px; padding: 2px 8px; cursor: pointer; }
+.ia-m .ia-fecha { font-size: 10px; opacity: .6; margin-top: 4px; }
+.ia-vacio { color: var(--gris3); font-size: 12px; text-align: center; margin: auto 10px; line-height: 1.6; }
+.ia-vacio button { display: block; width: 100%; margin-top: 6px; font-size: 12px; text-align: left; background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: 7px 10px; cursor: pointer; color: var(--azul); }
+.ia-vacio button:hover { border-color: var(--azul2); }
+.ia-pensando { align-self: flex-start; font-size: 12px; color: var(--gris3); font-style: italic; }
+.ia-pie { border-top: 1px solid var(--borde); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
+.ia-pie textarea { flex: 1; resize: none; min-height: 40px; max-height: 160px; font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }
+.ia-pie button { background: var(--azul); color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+.ia-pie button:disabled { opacity: .5; cursor: default; }
 .bit-prop { border: 1px solid var(--azul2); background: var(--azul-l); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; display: none; }
 .bit-prop.open { display: block; }
 .bit-prop .bit-fila { display: grid; grid-template-columns: 18px 130px 1fr; gap: 6px; align-items: center; margin-top: 6px; }
@@ -1054,6 +1082,17 @@ tbody tr:hover .nota-btn { opacity: 1; }
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="ia" id="ia">
+  <div class="ia-head">
+    <div class="ia-tit"><b>💬 Claude · esta causa</b><span id="ia-sub"></span></div>
+    <button onclick="iaCerrar()" title="Cerrar el chat (la conversación queda guardada)">×</button>
+  </div>
+  <div class="ia-msgs" id="ia-msgs"></div>
+  <div class="ia-pie">
+    <textarea id="ia-txt" rows="2" placeholder="Escribí tu consulta… (Enter envía, Shift+Enter nueva línea)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();iaEnviar();}"></textarea>
+    <button id="ia-btn" onclick="iaEnviar()">Enviar</button>
+  </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1622,7 +1661,7 @@ function nuevaCausa() {
   mostrarAlojamiento();
 }
 
-function cerrarPanel(e) { cerrarModal('overlay', e); }
+function cerrarPanel(e) { if (cerrarModal('overlay', e)) iaCerrar(); }
 
 // ── Herramientas de la causa (arriba de la agenda) ──
 // Botones a las apps del estudio según la causa: provincial (CUIJ / CPPSF) o federal (FRO, CFP… / CPPF / CPPN).
@@ -1656,6 +1695,7 @@ function herrArticuloCP(delito) {
 }
 function herrRender(c) {
   const el = document.getElementById('herr-bar');
+  if (iaCausa && (!c || c.id !== iaCausa)) iaCerrar();
   if (!c) { el.innerHTML = ''; return; }
   const pref = (c.cuij || '').trim().split(/\s+/)[0].toUpperCase();
   const estado = c.estado || '';
@@ -1676,7 +1716,106 @@ function herrRender(c) {
   b.push([HERR_URL.juris, '🔎 Jurisprudencia', 'Buscador de jurisprudencia penal']);
   if (federal) b.push([HERR_URL.pjn, '🌐 Portal PJN', 'Portal del Poder Judicial de la Nación']);
   if (provincial) b.push([HERR_URL.sae, '🌐 Portal SAE', 'Casillero penal del Portal SAE']);
-  el.innerHTML = b.map(([u, t, tit]) => `<a href="${escH(u)}" target="_blank" rel="noopener" title="${escH(tit)}">${escH(t)}</a>`).join('');
+  el.innerHTML = '<button class="herr-ia" onclick="iaAbrir()" title="Conversá con Claude sobre esta causa: ya conoce la ficha y la bitácora">💬 Hablar con Claude</button>'
+    + b.map(([u, t, tit]) => `<a href="${escH(u)}" target="_blank" rel="noopener" title="${escH(tit)}">${escH(t)}</a>`).join('');
+}
+
+// ── Chat con Claude sobre la causa ──
+// La conversación queda guardada en la tabla causa_chat: al volver a la causa sigue donde quedó.
+// La función chat-causa le pasa a Claude la ficha, la bitácora y las radicaciones actuales.
+let iaCausa = null, iaEnviando = false;
+const IA_SUGERENCIAS = [
+  '¿En qué estado está la causa y qué es lo próximo que tengo que hacer?',
+  'Armame la teoría del caso con lo que hay.',
+  '¿Qué plazos o vencimientos me corren ahora?',
+  '¿Qué falta pedir o reclamar, y a quién?'
+];
+function iaMd(txt) {
+  // Markdown mínimo: **negrita**, viñetas con "-" o "•", párrafos
+  const lineas = escH(txt).split('\n');
+  let html = '', enLista = false, parrafo = [];
+  const cerrarP = () => { if (parrafo.length) { html += '<p>' + parrafo.join('<br>') + '</p>'; parrafo = []; } };
+  const cerrarL = () => { if (enLista) { html += '</ul>'; enLista = false; } };
+  for (const l of lineas) {
+    const tit = l.match(/^\s*#+\s+(.*)$/);
+    if (tit) { cerrarP(); cerrarL(); html += '<p><b>' + tit[1].replace(/\*\*/g, '') + '</b></p>'; continue; }
+    const m = l.match(/^(\s*)([-•*]|\d+[.)])\s+(.*)$/);
+    if (m) {
+      cerrarP(); if (!enLista) { html += '<ul>'; enLista = true; }
+      const num = /\d/.test(m[2]) ? m[2] + ' ' : '';
+      html += `<li${num ? ' style="list-style:none;margin-left:-14px"' : (m[1].length >= 2 ? ' style="margin-left:14px"' : '')}>${num}${m[3]}</li>`;
+      continue;
+    }
+    if (enLista && l.trim()) cerrarL();
+    if (!l.trim()) cerrarP(); else parrafo.push(l);
+  }
+  cerrarP(); cerrarL();
+  return html.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+}
+function iaFecha(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function iaBurbuja(m) {
+  const div = document.createElement('div');
+  div.className = 'ia-m ' + m.rol;
+  if (m.rol === 'assistant') {
+    div.innerHTML = iaMd(m.texto) + `<div class="ia-acc"><button title="Copiar la respuesta">📋 Copiar</button></div>`;
+    div.querySelector('button').onclick = () => { navigator.clipboard.writeText(m.texto); toast('Copiado ✓', 'ok'); };
+  } else {
+    div.textContent = m.texto;
+  }
+  if (m.creado) { const f = document.createElement('div'); f.className = 'ia-fecha'; f.textContent = iaFecha(m.creado); div.appendChild(f); }
+  return div;
+}
+function iaVacio() {
+  const cont = document.getElementById('ia-msgs');
+  cont.innerHTML = '<div class="ia-vacio">Claude ya leyó la ficha y la bitácora de esta causa.<br>Preguntale lo que necesites, por ejemplo:'
+    + IA_SUGERENCIAS.map(s => `<button>${escH(s)}</button>`).join('') + '</div>';
+  cont.querySelectorAll('.ia-vacio button').forEach((b, i) => b.onclick = () => { document.getElementById('ia-txt').value = IA_SUGERENCIAS[i]; iaEnviar(); });
+}
+async function iaAbrir() {
+  const c = causas.find(x => x.id === causaId);
+  if (!c) { toast('Guardá la causa primero', 'err'); return; }
+  iaCausa = c.id;
+  document.getElementById('ia-sub').textContent = (c.cuij || '') + ' · ' + (c.caratula || c.imputado || '');
+  document.getElementById('ia').classList.add('open');
+  const cont = document.getElementById('ia-msgs');
+  cont.innerHTML = '<div class="ia-pensando">Cargando la conversación…</div>';
+  const { data, error } = await db.from('causa_chat').select('rol,texto,creado').eq('causa_id', c.id).order('id');
+  if (iaCausa !== c.id) return;
+  if (error) { cont.innerHTML = `<div class="ia-vacio">No se pudo cargar la conversación: ${escH(error.message)}</div>`; return; }
+  if (!data.length) iaVacio();
+  else { cont.innerHTML = ''; data.forEach(m => cont.appendChild(iaBurbuja(m))); }
+  cont.scrollTop = cont.scrollHeight;
+  document.getElementById('ia-txt').focus();
+}
+function iaCerrar() { document.getElementById('ia').classList.remove('open'); iaCausa = null; }
+async function iaEnviar() {
+  const txt = document.getElementById('ia-txt');
+  const msg = txt.value.trim();
+  if (!msg || iaEnviando || !iaCausa) return;
+  const causa = iaCausa, cont = document.getElementById('ia-msgs');
+  if (cont.querySelector('.ia-vacio')) cont.innerHTML = '';
+  cont.appendChild(iaBurbuja({ rol: 'user', texto: msg, creado: new Date().toISOString() }));
+  txt.value = '';
+  const pens = document.createElement('div');
+  pens.className = 'ia-pensando'; pens.textContent = 'Claude está pensando… (puede tardar hasta un minuto)';
+  cont.appendChild(pens); cont.scrollTop = cont.scrollHeight;
+  iaEnviando = true; document.getElementById('ia-btn').disabled = true;
+  try {
+    const { data, error } = await db.functions.invoke('chat-causa', { body: { causa_id: causa, mensaje: msg } });
+    let err = data?.error;
+    if (error) { try { err = (await error.context.json()).error; } catch (_) { err = err || error.message; } }
+    if (iaCausa !== causa) return;
+    pens.remove();
+    if (err) { toast(err, 'err'); txt.value = msg; cont.lastChild?.remove(); return; }
+    cont.appendChild(iaBurbuja({ rol: 'assistant', texto: data.respuesta + (data.cortada ? '\n\n(La respuesta quedó cortada: pedile que siga.)' : ''), creado: new Date().toISOString() }));
+    cont.scrollTop = cont.scrollHeight;
+  } finally {
+    pens.remove();
+    iaEnviando = false; document.getElementById('ia-btn').disabled = false;
+  }
 }
 
 async function guardarCausa() {
@@ -1730,7 +1869,7 @@ async function guardarCausa() {
     }
     try { await detSincronizar(causaId || datos.id, datos); }
     catch (e) { toast('La causa se guardó, pero no se pudieron agendar los recordatorios: ' + e.message, 'err'); }
-    document.getElementById('overlay').classList.remove('open');
+    document.getElementById('overlay').classList.remove('open'); iaCerrar();
     renderTabla();
     toast('Causa guardada ✓', 'ok');
   } catch (err) {
@@ -1753,7 +1892,7 @@ async function eliminarCausa() {
   loading(false);
   if (error) { toast('Error al eliminar: ' + error.message, 'err'); return; }
   causas = causas.filter(c => c.id !== causaId);
-  document.getElementById('overlay').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open'); iaCerrar();
   renderTabla();
   toast('Causa eliminada.', 'ok');
 }
