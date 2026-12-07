@@ -312,6 +312,10 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .aud-item.aud-pjn .aud-tipo.link:hover { text-decoration: underline; }
 .ps-title .bit-btn { float: right; margin-top: -4px; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; color: var(--azul2); background: #fff; border: 1px solid var(--azul2); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 .ps-title .bit-btn:hover { background: var(--azul-l); }
+.herr { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+.herr:empty { display: none; }
+.herr a { font-size: 11px; font-weight: 500; color: var(--azul2); background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 3px 10px; text-decoration: none; white-space: nowrap; }
+.herr a:hover { border-color: var(--azul2); background: var(--azul-l); }
 .bit-prop { border: 1px solid var(--azul2); background: var(--azul-l); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; display: none; }
 .bit-prop.open { display: block; }
 .bit-prop .bit-fila { display: grid; grid-template-columns: 18px 130px 1fr; gap: 6px; align-items: center; margin-top: 6px; }
@@ -817,6 +821,7 @@ tbody tr:hover .nota-btn { opacity: 1; }
 
       <div class="ps full-col">
         <div class="ps-title">Agenda <button class="bit-btn" onclick="document.getElementById('doc-bitacora').click()" title="Subí un escrito, acta o resolución de esta causa y se arman los renglones de la bitácora">&#x1F4C4; Cargar desde documento</button></div>
+        <div class="herr" id="herr-bar"></div>
         <input type="file" id="doc-bitacora" accept=".pdf,.docx,.txt" style="display:none" onchange="bitacoraDesdeDocumento(event)">
         <div class="bit-prop" id="bit-prop"></div>
         <div class="def-filtro" id="def-filtro"></div>
@@ -1578,6 +1583,7 @@ function abrirCausa(id) {
   document.getElementById('btn-pdf').style.display  = 'inline-block';
   document.getElementById('btn-unif').style.display = 'inline-block';
   cuijDupRender();
+  herrRender(causaId ? causas.find(x => x.id === causaId) : null);
   document.getElementById('overlay').classList.add('open');
   document.getElementById('plz-notif').value = '';
   togglePlazo(false);
@@ -1603,6 +1609,7 @@ function nuevaCausa() {
   document.getElementById('btn-pdf').style.display  = 'none';
   document.getElementById('btn-unif').style.display = 'none';
   cuijDupRender();
+  herrRender(causaId ? causas.find(x => x.id === causaId) : null);
   document.getElementById('overlay').classList.add('open');
   audiencias = [];
   renderAudiencias();
@@ -1616,6 +1623,61 @@ function nuevaCausa() {
 }
 
 function cerrarPanel(e) { cerrarModal('overlay', e); }
+
+// ── Herramientas de la causa (arriba de la agenda) ──
+// Botones a las apps del estudio según la causa: provincial (CUIJ / CPPSF) o federal (FRO, CFP… / CPPF / CPPN).
+const HERR_URL = {
+  cp:      'https://codigopenal.nestorantenucci.com.ar/',
+  cppsf:   'https://cppsf.nestorantenucci.com.ar/',
+  cppf:    'https://www.argentina.gob.ar/normativa/nacional/ley-27063-239340/actualizacion',   // texto oficial (InfoLEG)
+  cppn:    'https://www.argentina.gob.ar/normativa/nacional/ley-23984-383/actualizacion',
+  mpa:     'https://mpa.nestorantenucci.com.ar/',
+  computo: 'https://nantenucci.github.io/computo-penas/',
+  juris:   'https://nantenucci.github.io/jurispenal/',
+  pjn:     'https://portalpjn.pjn.gov.ar/',
+  sae:     'https://portaldelsae.justiciasantafe.gov.ar/casillero/fuero/penal'
+};
+// Delito de la ficha → artículo del Código Penal (el primero que coincida). Sin coincidencia, abre el índice.
+const HERR_DELITOS = [
+  [/culpos/, '84'], [/criminis|homicidio agravad|femicidio/, '80'], [/homicidio/, '79'],
+  [/grooming|ciberacoso/, '131'], [/abuso sexual|integridad sexual/, '119'],
+  [/lesiones grav[ií]simas/, '91'], [/lesiones graves/, '90'], [/lesiones/, '89'],
+  [/abuso de arma|agresi[oó]n con toda arma/, '104'], [/abandono de persona/, '106'],
+  [/privaci[oó]n ilegal/, '141'], [/amenaza|coacci/, '149-bis'],
+  [/poblado y en banda/, '167'], [/robo agravad|robo con arma/, '166'], [/robo/, '164'], [/hurto/, '162'],
+  [/estafa/, '172'], [/asociaci[oó]n il[ií]cita/, '210'], [/arma/, '189-bis'],
+  [/ejercicio ilegal de la medicina/, '208'], [/desobediencia/, '239'], [/cohecho/, '256'], [/encubrimiento/, '277']
+];
+function herrArticuloCP(delito) {
+  const d = String(delito || '').toLowerCase();
+  if (!d || /estupefac|23\.?737|aduaner|marcas/.test(d)) return '';
+  const h = HERR_DELITOS.find(([re]) => re.test(d));
+  return h ? h[1] : '';
+}
+function herrRender(c) {
+  const el = document.getElementById('herr-bar');
+  if (!c) { el.innerHTML = ''; return; }
+  const pref = (c.cuij || '').trim().split(/\s+/)[0].toUpperCase();
+  const estado = c.estado || '';
+  const conPref = (c.cuij || '').trim().includes(' ');
+  const federal = ['CPPF', 'CPPN'].includes(c.codigo) || /\((Fed|CPPN)\)/.test(estado) || (!c.codigo && conPref && pref !== 'CUIJ');
+  const provincial = c.codigo === 'CPPSF' || c.codigo === 'Ambos' || c.codigo === 'Menores' || /\(SF\)/.test(estado) || pref === 'CUIJ' || !federal;
+  const art = herrArticuloCP(c.delito);
+  const b = [];
+  b.push([HERR_URL.cp + (art ? '#art-' + art : ''), '⚖️ Código Penal' + (art ? ' · art. ' + art.replace('-', ' ') : ''),
+          art ? 'Abre el Código Penal en el artículo del delito cargado en la ficha' : 'Código Penal de la Nación']);
+  if (provincial) b.push([HERR_URL.cppsf, '📘 CPPSF', 'Código Procesal Penal de Santa Fe (Ley 12.734)']);
+  if (federal || c.codigo === 'Ambos') {
+    if (c.codigo === 'CPPN' || /\(CPPN\)/.test(estado)) b.push([HERR_URL.cppn, '📗 CPPN', 'Código Procesal Penal de la Nación (Ley 23.984) — texto oficial']);
+    else b.push([HERR_URL.cppf, '📗 CPPF', 'Código Procesal Penal Federal (Ley 27.063) — texto oficial']);
+  }
+  if (provincial) b.push([HERR_URL.mpa, '🏛️ MPA', 'Directorio del Ministerio Público de la Acusación']);
+  if (/Ejecuci[oó]n Penal|Condena Firme/.test(estado)) b.push([HERR_URL.computo, '🧮 Cómputo de pena', 'Calculadora de ejecución']);
+  b.push([HERR_URL.juris, '🔎 Jurisprudencia', 'Buscador de jurisprudencia penal']);
+  if (federal) b.push([HERR_URL.pjn, '🌐 Portal PJN', 'Portal del Poder Judicial de la Nación']);
+  if (provincial) b.push([HERR_URL.sae, '🌐 Portal SAE', 'Casillero penal del Portal SAE']);
+  el.innerHTML = b.map(([u, t, tit]) => `<a href="${escH(u)}" target="_blank" rel="noopener" title="${escH(tit)}">${escH(t)}</a>`).join('');
+}
 
 async function guardarCausa() {
   const btn = document.getElementById('btn-guardar');
