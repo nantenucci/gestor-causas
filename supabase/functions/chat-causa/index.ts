@@ -77,7 +77,9 @@ Deno.serve(async (req) => {
     const user = await usuarioLogueado(req);
     if (!user) return responder({ error: "Tu sesión venció. Volvé a iniciar sesión en el Gestor." }, 401);
 
-    const { causa_id, mensaje } = await req.json();
+    const { causa_id, mensaje, a_fondo } = await req.json();
+    // Sonnet para el día a día; Opus solo cuando se pide "Pensar a fondo" (cuesta ~3 veces más)
+    const modelo = a_fondo ? "claude-opus-5-5" : "claude-sonnet-5-5";
     const pregunta = String(mensaje ?? "").trim();
     if (!causa_id || !pregunta) return responder({ error: "Falta la causa o el mensaje." }, 400);
 
@@ -103,11 +105,11 @@ Deno.serve(async (req) => {
     ];
 
     const r = await anthropic.beta.messages.create({
-      model: "claude-opus-5-5",
+      model: modelo,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "high" },
+      output_config: { effort: a_fondo ? "high" : "medium" },
       system: [
         { type: "text", text: INSTRUCCIONES },
         { type: "text", text: contexto(causaR.data, audR.data ?? [], radR.data ?? []), cache_control: { type: "ephemeral" } },
@@ -124,11 +126,11 @@ Deno.serve(async (req) => {
     const autor = user.email ?? "";
     const { error: errIns } = await db.from("causa_chat").insert([
       { causa_id, rol: "user", texto: pregunta, autor },
-      { causa_id, rol: "assistant", texto: respuesta, autor: "claude" },
+      { causa_id, rol: "assistant", texto: respuesta, autor: "claude", modelo: r.model },
     ]);
     if (errIns) console.error("no se guardó el chat:", errIns.message);
 
-    return responder({ respuesta, cortada: r.stop_reason === "max_tokens" });
+    return responder({ respuesta, modelo: r.model, cortada: r.stop_reason === "max_tokens" });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return responder({ error: "Claude está saturado; probá en un minuto." }, 429);
     if (e instanceof Anthropic.APIError) return responder({ error: `Error de Claude (${e.status}): ${e.message}` }, 502);
