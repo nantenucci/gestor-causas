@@ -387,6 +387,8 @@ body.arrastrando, body.arrastrando * { cursor: move !important; user-select: non
 .aud-para { flex-shrink: 0; border: 1px dashed var(--borde); background: transparent; color: var(--gris3); border-radius: 10px; padding: 1px 7px; font-size: 10px; cursor: pointer; white-space: nowrap; }
 .aud-para.on { border: 1px solid var(--azul2); background: var(--azul-l); color: var(--azul); font-weight: 700; }
 .aud-item:not(:hover) .aud-para:not(.on) { opacity: 0; }
+.aud-lnk { font-size: 15px; text-decoration: none; padding: 0 4px; flex-shrink: 0; }
+.aud-lnk:hover { transform: scale(1.2); }
 .aud-claude-tag { display: inline-block; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: #7B5EA7; border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 1px; }
 /* Aviso de CUIJ repetido */
 tr.cli-grupo { background: #EEF2F8; }
@@ -3603,7 +3605,11 @@ function renderAudiencias() {
        : !a.auto ? '<span class="aud-mano-tag" title="Cargado a mano en el Gestor">✍️</span>'
        : a.auto === 'documento' ? '<span class="aud-auto" title="Lo armó el Gestor leyendo un documento">· desde documento</span>'
        : a.auto ? '<span class="aud-auto" title="Lo agenda solo el Control del detenido">· automático</span>' : '');
-    const contenido = a.hecho && a.notas ? `${texto} — <span class="aud-res">${escH(a.notas)}</span>` : texto;
+    // 🔗 del renglón: si las notas traen una línea "🔗 <link>", se muestra como botón y no como texto (prueba con Tripi)
+    const lk = !a.pjn && a.notas ? a.notas.match(/🔗\s*(https?:\/\/\S+)/) : null;
+    const notasVer = lk ? a.notas.replace(lk[0], '').trim() : a.notas;
+    const contenido = a.hecho && notasVer ? `${texto} — <span class="aud-res">${escH(notasVer)}</span>` : texto;
+    const linkBtn = lk ? `<a class="aud-lnk" href="${escH(lk[1])}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Abrir lo que corresponde a este renglón">🔗</a>` : '';
     const marca = a.pjn
       ? `<span class="aud-pjn-ico" title="Evento automático del sync PJN">🏛️</span>`
       : `<input type="checkbox" class="aud-check" ${a.hecho ? 'checked' : ''} onchange="toggleHecho('${a.id}', this.checked)" title="Marcar como hecho">`;
@@ -3619,6 +3625,7 @@ function renderAudiencias() {
       <span class="aud-dot ${cls}"></span>
       <span class="aud-fecha ${cls}">${fmtFecha(a.fecha)}</span>
       <span ${tipoAttrs}>${contenido}</span>
+      ${linkBtn}
       ${paraBtn}
       ${del}
     </div>`;
