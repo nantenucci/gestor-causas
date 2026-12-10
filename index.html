@@ -126,6 +126,9 @@ th:nth-child(10),td:nth-child(10){ max-width:140px; } /* TRIBUNAL */
 .panel-header { padding: 14px 20px; border-bottom: 1px solid var(--borde); background: var(--azul); display: flex; align-items: center; justify-content: space-between; border-radius: 10px 10px 0 0; position: sticky; top: 0; z-index: 5; }
 .panel-header h2 { font-size: 13px; font-weight: 600; color: #fff; }
 .panel-header .ph-cuij { color: #7BA7E0; font-size: 11px; font-family: var(--mono); }
+.ph-acc { display: flex; gap: 8px; margin-left: auto; margin-right: 12px; }
+.ph-acc a { background: #fff; color: var(--azul); font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: 6px; text-decoration: none; white-space: nowrap; }
+.ph-acc a:hover { background: #E8F0FB; }
 .btn-x { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 3px; }
 .btn-x:hover { background: rgba(255,255,255,.15); }
 .panel-body { padding: 20px; flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
@@ -635,6 +638,10 @@ tbody tr:hover .nota-btn { opacity: 1; }
   <div class="panel" onclick="event.stopPropagation()">
     <div class="panel-header">
       <div><div class="ph-cuij" id="ph-cuij">Nueva causa</div><h2 id="ph-car">—</h2></div>
+      <div class="ph-acc" id="ph-acc" style="display:none">
+        <a id="ph-drive" href="#" target="_blank" rel="noopener noreferrer" title="Abrir la carpeta de Drive de esta causa">&#x1F4C1; Drive</a>
+        <a id="ph-indice" href="#" target="_blank" rel="noopener noreferrer" title="Abrir el índice de escritos de esta causa">&#x1F4C4; Índice</a>
+      </div>
       <button class="btn-x" onclick="cerrarPanel()">×</button>
     </div>
     <div class="panel-body">
@@ -1610,6 +1617,7 @@ function abrirCausa(id) {
   const num  = partes.length > 1 ? partes.slice(1).join(' ') : (c.cuij || '');
   document.getElementById('ph-cuij').textContent = c.cuij || 'Sin N° de causa';
   document.getElementById('ph-car').textContent  = c.caratula || '—';
+  phAccesos(c);
   document.getElementById('f-prefijo').value     = pref;
   document.getElementById('f-cuij-num').value    = num;
   document.getElementById('f-caratula').value    = c.caratula || '';
@@ -1655,6 +1663,7 @@ function nuevaCausa() {
   togglePlazo(false);
   document.getElementById('ph-cuij').textContent = 'Nueva causa';
   document.getElementById('ph-car').textContent  = '—';
+  phAccesos(null);
   document.getElementById('btn-elim').style.display = 'none';
   document.getElementById('btn-pdf').style.display  = 'none';
   document.getElementById('btn-unif').style.display = 'none';
@@ -4085,6 +4094,18 @@ async function guardarNota() {
 }
 
 // ── DRIVE ────────────────────────────────────────────────────────────────
+// Accesos directos arriba de la ficha (📁 Drive y 📄 Índice). Sin tocar el esquema:
+// el índice se toma del renglón de las notas que dice "ÍNDICE: <link al Google Doc>".
+// Por ahora solo aparecen en las causas que tienen ese renglón (prueba con Tripi).
+function phAccesos(c) {
+  const caja = document.getElementById('ph-acc');
+  const m = c && c.notas ? c.notas.match(/[ÍI]NDICE[^\n]*?(https:\/\/docs\.google\.com\/document\/d\/[^\s<>"')\]]+)/i) : null;
+  if (!c || !c.drive || !m) { caja.style.display = 'none'; return; }
+  document.getElementById('ph-drive').href  = c.drive;
+  document.getElementById('ph-indice').href = m[1];
+  caja.style.display = 'flex';
+}
+
 function abrirDrive() {
   const url = document.getElementById('f-drive').value.trim();
   if (!url) { toast('Primero pegá el link de la carpeta de esta causa.', 'err'); return; }
