@@ -1349,6 +1349,11 @@ function nivelFecha(fechaStr) {
   return               { nivel: 2, dias };
 }
 
+// Causas dadas de baja: quedan en la base (con su bitácora) pero no se muestran
+// en la lista, los contadores, las alertas ni la agenda. Se ven con el filtro "Archivado".
+function esArchivada(c) { return (c && c.estado || '') === 'Archivado'; }
+function causasActivas() { return causas.filter(c => !esArchivada(c)); }
+
 function calcUrg(c) {
   // La urgencia se basa únicamente en el evento pendiente más próximo de la Agenda
   // (prox_audiencia se mantiene actualizado por actualizarProximoEvento()).
@@ -1478,7 +1483,7 @@ function actualizarTitulo() {
 function renderTabla() {
   const busq = (document.getElementById('search').value || '').toLowerCase();
 
-  let vis = causas.map(c => {
+  let vis = (filtroEstado === 'Archivado' ? causas : causasActivas()).map(c => {
     const u = calcUrg(c);
     return { ...c, urgNivel: u.nivel, dias: u.dias, _urg: u, clienteVis: clienteDe(c) };
   });
@@ -1503,12 +1508,13 @@ function renderTabla() {
   });
 
   // contadores
-  const todos = causas.map(calcUrg);
-  document.getElementById('cnt-todos').textContent = causas.length;
+  const activas = causasActivas();
+  const todos = activas.map(calcUrg);
+  document.getElementById('cnt-todos').textContent = activas.length;
   document.getElementById('cnt-urg').textContent   = todos.filter(u => u.nivel === 0).length;
   document.getElementById('cnt-prox').textContent  = todos.filter(u => u.nivel === 1).length;
   document.getElementById('cnt-ok').textContent    = todos.filter(u => u.nivel === 2).length;
-  document.getElementById('stat-total').textContent = causas.length;
+  document.getElementById('stat-total').textContent = activas.length;
   document.getElementById('stat-urg').textContent   = todos.filter(u => u.nivel === 0).length;
   actualizarTitulo();
 
@@ -2435,7 +2441,7 @@ async function generarCaratula() {
 
 // ── ALERTAS ──────────────────────────────────────────────────────────────
 function buildItems() {
-  return causas
+  return causasActivas()
     .map(c => ({ c, ...calcUrg(c) }))
     .filter(i => i.nivel <= 1)
     .sort((a, b) => a.nivel - b.nivel || (a.dias ?? 99) - (b.dias ?? 99));
@@ -3274,8 +3280,9 @@ async function cargarAgendaGral() {
     document.getElementById('ag-body').innerHTML = `<div class="ag-vacio">No se pudo cargar la agenda: ${escH((enRango.error || atr.error).message)}</div>`;
     return;
   }
-  agFilas = enRango.data || [];
-  agAtrasados = atr.data || [];
+  const deArchivada = a => esArchivada(causas.find(x => x.id === a.causa_id));
+  agFilas = (enRango.data || []).filter(a => !deArchivada(a));
+  agAtrasados = (atr.data || []).filter(a => !deArchivada(a));
   renderAgendaGral();
 }
 
@@ -3324,7 +3331,7 @@ function renderAgendaGral() {
           + porDia[f].map(a => agFilaHTML(a, false)).join('');
   });
   if (!filas.length) html += `<div class="ag-vacio">No hay nada agendado ${agVistaAct === 'mes' ? 'este mes' : 'esta semana'}${filtro !== 'todo' ? ' con ese filtro' : ''}.</div>`;
-  const sinF = causas.filter(c => c.privado === 'SÍ' && !detAISO((c.caratula_datos || {}).fecha_detencion));
+  const sinF = causasActivas().filter(c => c.privado === 'SÍ' && !detAISO((c.caratula_datos || {}).fecha_detencion));
   if (sinF.length) html += `<details class="ag-sinf"><summary>Detenidos sin fecha de detención cargada (${sinF.length}) — sin eso no se agendan los controles</summary>`
     + `<p style="margin:6px 8px;color:var(--gris3)">Lo más rápido: <a href="#" onclick="event.preventDefault();cerrarAgendaGral();abrirCargaMasiva()">subir las actas imputativas juntas</a> y se completan solas.</p>`
     + sinF.map(c => `<div onclick="cerrarAgendaGral();abrirCausa('${c.id}')">${escH(c.imputado || c.caratula || c.cuij)} <span style="color:var(--gris3)">· ${escH(c.codigo || '')}</span></div>`).join('') + '</details>';
