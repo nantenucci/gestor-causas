@@ -1355,6 +1355,7 @@ function esArchivada(c) { return (c && c.estado || '') === 'Archivado'; }
 function causasActivas() { return causas.filter(c => !esArchivada(c)); }
 
 function calcUrg(c) {
+  if (esArchivada(c)) return { label: 'ARCHIVADA', nivel: 99, cls: '', dias: undefined };
   // La urgencia se basa únicamente en el evento pendiente más próximo de la Agenda
   // (prox_audiencia se mantiene actualizado por actualizarProximoEvento()).
   const r = nivelFecha(c.prox_audiencia);
@@ -2971,6 +2972,7 @@ async function detVisitaSiguiente(id) {
 async function detSincronizar(id, datos) {
   if (plzFeriadosTabla === null) await plzCargarFeriados();
   const c = { ...(causas.find(x => x.id === id) || {}), ...datos, id };
+  if (esArchivada(c)) { await archivarCumplir(id); return; }
   const { data: filas, error } = await db.from('audiencias').select('id,fecha,tipo,hecho,auto,clase').eq('causa_id', id).not('auto', 'is', null);
   if (error) throw error;
   const quiero = detCalcular(c);
@@ -4073,6 +4075,15 @@ async function actualizarProximoEvento() {
   const idx = causas.findIndex(c => c.id === causaId);
   if (idx >= 0) { causas[idx].prox_audiencia = nuevaFecha; causas[idx].tipo = nuevoTipo; }
   renderTabla();
+}
+
+// Al archivar una causa: todo lo pendiente de su agenda se da por cumplido y deja de alertar.
+async function archivarCumplir(id) {
+  const { error } = await db.from('audiencias').update({ hecho: true }).eq('causa_id', id).eq('hecho', false);
+  if (error) throw error;
+  await db.from('causas').update({ prox_audiencia: null, tipo: '', updated_at: new Date().toISOString() }).eq('id', id);
+  const idx = causas.findIndex(c => c.id === id);
+  if (idx >= 0) { causas[idx].prox_audiencia = null; causas[idx].tipo = ''; }
 }
 
 // ── NOTA RÁPIDA ──────────────────────────────────────────────────────────
